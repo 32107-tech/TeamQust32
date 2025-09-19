@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>WebApp องค์กรแบบครอบครัว - คาเฟ่บอร์ดเกม</title>
+  <style>
+    body { font-family: Tahoma, sans-serif; margin:20px; background:#f9f9f9; }
+    h1,h2 { color:#333; }
+    .hidden { display:none; }
+    .card { background:#fff; padding:15px; margin:10px 0; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.1);}
+    button { margin:5px; padding:8px 12px; border:none; border-radius:5px; background:#4CAF50; color:white; cursor:pointer;}
+    button:hover { background:#45a049; }
+    input,textarea,select { padding:6px; margin:4px 0; width:100%; }
+    .danger { background:#e74c3c !important; }
+    .success { background:#2ecc71 !important; }
+  </style>
+</head>
+<body>
+  <h1>ระบบสั่งงาน - ร้านคาเฟ่บอร์ดเกม</h1>
+
+  <!-- หน้า Login -->
+  <div id="loginPage" class="card">
+    <h2>เข้าสู่ระบบ</h2>
+    <input id="empIdInput" placeholder="รหัสพนักงาน">
+    <button onclick="login()">Login</button>
+  </div>
+
+  <!-- Dashboard พนักงาน -->
+  <div id="empPage" class="hidden">
+    <h2>สวัสดีคุณ <span id="empName"></span></h2>
+    <p>วันนี้: <span id="todayDate"></span></p>
+    <div class="card">
+      <h3>งานของคุณวันนี้</h3>
+      <textarea id="taskInput" placeholder="เพิ่มงาน..."></textarea>
+      <button onclick="saveTask()">บันทึก</button>
+      <button onclick="editTask()">แก้ไข</button>
+    </div>
+    <div class="card">
+      <h3>สรุปงาน</h3>
+      <textarea id="summaryInput" placeholder="สรุปว่าวันนี้ทำอะไรบ้าง"></textarea>
+      <button onclick="checkout()">เช็คเอาท์ (ส่งให้หัวหน้า)</button>
+    </div>
+    <div class="card">
+      <h3>ผลประเมินจากหัวหน้า</h3>
+      <div id="empFeedback"></div>
+    </div>
+    <div class="card">
+      <h3>สรุปเงินเดือน</h3>
+      <div id="empPayroll"></div>
+    </div>
+    <button class="danger" onclick="logout()">ออกจากระบบ</button>
+  </div>
+
+  <!-- Dashboard หัวหน้า -->
+  <div id="bossPage" class="hidden">
+    <h2>Dashboard หัวหน้า</h2>
+    <p>วันนี้: <span id="todayDateBoss"></span></p>
+    <div class="card">
+      <h3>ตั้งเป้าหมายวันนี้</h3>
+      <textarea id="goalInput" placeholder="เขียนเป้าหมายสำหรับวันนี้"></textarea>
+      <button onclick="saveGoal()">บันทึกเป้าหมาย</button>
+    </div>
+    <div id="reportsArea"></div>
+    <button class="danger" onclick="logout()">ออกจากระบบ</button>
+  </div>
+
+  <script>
+    const employees = {
+      "1001": { name:"เอ", role:"emp" },
+      "1002": { name:"บี", role:"emp" },
+      "2000": { name:"หัวหน้า", role:"boss" }
+    };
+
+    let currentUser = null;
+
+    function todayStr(){
+      return new Date().toLocaleDateString('th-TH',{year:'numeric',month:'long',day:'numeric'});
+    }
+
+    function login(){
+      const id = document.getElementById("empIdInput").value.trim();
+      if(employees[id]){
+        currentUser = {id, ...employees[id]};
+        document.getElementById("loginPage").classList.add("hidden");
+        if(currentUser.role==="emp"){
+          document.getElementById("empPage").classList.remove("hidden");
+          document.getElementById("empName").innerText = currentUser.name;
+          document.getElementById("todayDate").innerText = todayStr();
+          renderEmp();
+        } else {
+          document.getElementById("bossPage").classList.remove("hidden");
+          document.getElementById("todayDateBoss").innerText = todayStr();
+          renderBoss();
+        }
+      } else alert("ไม่พบรหัสพนักงาน");
+    }
+
+    function logout(){
+      currentUser=null;
+      document.getElementById("loginPage").classList.remove("hidden");
+      document.getElementById("empPage").classList.add("hidden");
+      document.getElementById("bossPage").classList.add("hidden");
+      document.getElementById("empIdInput").value="";
+    }
+
+    function saveTask(){
+      localStorage.setItem("task_"+currentUser.id, document.getElementById("taskInput").value);
+      alert("บันทึกงานแล้ว");
+    }
+    function editTask(){
+      document.getElementById("taskInput").value = localStorage.getItem("task_"+currentUser.id)||"";
+    }
+
+    function checkout(){
+      const sum = document.getElementById("summaryInput").value;
+      const record = { empId: currentUser.id, name:currentUser.name, date:todayStr(), task:localStorage.getItem("task_"+currentUser.id), summary:sum, status:"pending" };
+      let reports = JSON.parse(localStorage.getItem("reports")||"[]");
+      reports.push(record);
+      localStorage.setItem("reports", JSON.stringify(reports));
+      alert("ส่งงานให้หัวหน้าแล้ว");
+      document.getElementById("summaryInput").value="";
+    }
+
+    function renderEmp(){
+      document.getElementById("taskInput").value = localStorage.getItem("task_"+currentUser.id)||"";
+      renderEmpFeedback();
+      renderEmpPayroll();
+    }
+
+    function renderEmpFeedback(){
+      let feedbacks = JSON.parse(localStorage.getItem("feedbacks")||"[]");
+      let myfb = feedbacks.filter(f=>f.empId===currentUser.id);
+      document.getElementById("empFeedback").innerHTML = myfb.map(f=>`<p><b>${f.date}</b>: ${f.comment} (คะแนน: ${f.score})</p>`).join("")||"ยังไม่มีผลประเมิน";
+    }
+
+    function renderEmpPayroll(){
+      let feedbacks = JSON.parse(localStorage.getItem("feedbacks")||"[]").filter(f=>f.empId===currentUser.id);
+      let salaryPerDay = 200;
+      let total = feedbacks.length*salaryPerDay;
+      let bonus = feedbacks.filter(f=>f.score==="ดี").length*50;
+      document.getElementById("empPayroll").innerHTML = `ทำงาน ${feedbacks.length} วัน ได้เงินเดือน ${total} บาท<br>โบนัสจากการประเมิน: ${bonus} บาท<br><b>รวมทั้งหมด: ${total+bonus} บาท</b>`;
+    }
+
+    function renderBoss(){
+      let reports = JSON.parse(localStorage.getItem("reports")||"[]");
+      let div = document.getElementById("reportsArea");
+      div.innerHTML="";
+      reports.forEach((r,i)=>{
+        if(r.status==="pending"){
+          let card=document.createElement("div");
+          card.className="card";
+          card.innerHTML=`<h3>${r.name} (${r.empId})</h3><p>งาน: ${r.task||"-"}</p><p>สรุป: ${r.summary}</p>
+          <textarea id="comment${i}" placeholder="ความคิดเห็น"></textarea>
+          <select id="score${i}"><option>ดี</option><option>พอใช้</option><option>ต้องปรับปรุง</option></select><br>
+          <button onclick="approve(${i})" class="success">อนุมัติ & ประเมิน</button>
+          <button onclick="reject(${i})" class="danger">ไม่อนุมัติ</button>`;
+          div.appendChild(card);
+        }
+      });
+      let goal=localStorage.getItem("goal")||"";
+      div.innerHTML+=`<div class="card"><h3>เป้าหมายวันนี้</h3><p>${goal}</p></div>`;
+    }
+
+    function saveGoal(){
+      localStorage.setItem("goal", document.getElementById("goalInput").value);
+      renderBoss();
+    }
+
+    function approve(i){
+      let reports=JSON.parse(localStorage.getItem("reports")||"[]");
+      let r=reports[i];
+      r.status="approved";
+      reports[i]=r;
+      localStorage.setItem("reports", JSON.stringify(reports));
+      let fbs=JSON.parse(localStorage.getItem("feedbacks")||"[]");
+      fbs.push({empId:r.empId,date:r.date,comment:document.getElementById("comment"+i).value,score:document.getElementById("score"+i).value});
+      localStorage.setItem("feedbacks",JSON.stringify(fbs));
+      renderBoss();
+    }
+    function reject(i){
+      let reports=JSON.parse(localStorage.getItem("reports")||"[]");
+      reports[i].status="rejected";
+      localStorage.setItem("reports", JSON.stringify(reports));
+      renderBoss();
+    }
+  </script>
+</body>
+</html>
